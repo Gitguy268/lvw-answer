@@ -1,0 +1,10 @@
+mlx==0.32.5
+mlx-lm==0.32.2
+transformers==5.27.1
+pyarrow
+bm25s==0.3.16
+torch
+sentencepiece
+protobuf
+onnx==1.23.2
+onnxruntime==1.32.0

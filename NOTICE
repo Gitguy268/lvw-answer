@@ -1,0 +1,33 @@
+LvW-Answer
+Copyright 2026 Lucas Van De Weerd
+Code under Apache License 2.0. See LICENSE.
+
+Student and teacher
+Qwen3.5-0.8B and Qwen3.5-9B, Qwen Team, Alibaba Cloud, Apache License 2.0.
+https://huggingface.co/Qwen/Qwen3.5-0.8B
+https://huggingface.co/Qwen/Qwen3.5-9B
+Teacher conversion by mlx-community, https://huggingface.co/mlx-community/Qwen3.5-9B-4bit
+The distributed language model is a modified version of the student.
+
+Data
+NQ-open, Kwiatkowski et al., Natural Questions (2019), CC BY-SA 3.0.
+https://github.com/google-research-datasets/natural-questions/tree/master/nq_open
+HotpotQA, Yang et al. (2018), CC BY-SA 4.0. https://hotpotqa.github.io/
+Wikipedia contributors, CC BY-SA 4.0. Each result includes an article link.
+Passages retrieved through SearXNG, the HotpotQA distractor corpus and
+Lucasgitguy-co/wiki-model-facts (Wikimedia Enterprise structured Wikipedia).
+Snippets are shortened, reordered and mixed. Answers are generated and checked.
+https://creativecommons.org/licenses/by-sa/3.0/
+https://creativecommons.org/licenses/by-sa/4.0/
+
+MS MARCO, Microsoft, non-commercial research evaluation only. No redistribution.
+https://microsoft.github.io/msmarco/Notice.html
+General search snippets are private evaluation inputs. TriviaQA was excluded.
+
+Related projects and tools
+wiki-model informed Wikipedia BM25 retrieval. scrapefire informed SearXNG JSON
+handling. cli-copilot informed the MLX to Hugging Face conversion. SearXNG
+(AGPL-3.0) is an external service. No SearXNG code is included.
+The recurrent ONNX export follows the Qwen3.5 architecture, informed by
+Apple's MLX LM implementation (MIT) and Hugging Face Transformers (Apache-2.0).
+The converters use llama.cpp (MIT), MLX LM (MIT) and PyTorch (BSD-3-Clause).
