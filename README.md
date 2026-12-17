@@ -4,18 +4,29 @@ LvW-Answer turns numbered search snippets into one short answer with links such 
 
 ## Results
 
-The 0.8B model failed the quality gate. It often abstains even with sufficient evidence. Both integrations remain in draft for review. The M4 Webia benchmark measured 37.05 tokens/s with the 529,296,992-byte Q4_K_M model, excluding prefill and the first streamed chunk. Throughput fell to 13.46 tokens/s when sharing the GPU with the 2B baseline.
+Both sizes failed the quality gate. The 2B model refused 62 of 130 answerable questions and the 0.8B model refused 82. Both scored below their bases on answer accuracy. Both integrations remain in draft for review.
 
 | Model | Citation precision | Correct refusal | False refusal | Accuracy |
 |---|---:|---:|---:|---:|
 | Qwen3.5-0.8B | 38.14% | 0% | 0% | 59.23% |
 | LvW-Answer 0.8B | 62.20% | 80% | 63.08% | 22.31% |
+| Qwen3.5-2B | 52.25% | 0.59% | 0% | 73.85% |
+| LvW-Answer 2B | 89.01% | 86.47% | 47.69% | 43.08% |
 
-[Model files](https://huggingface.co/Lucasgitguy-co/LvW-Answer-0.8B) · [Training data](https://huggingface.co/datasets/Lucasgitguy-co/LvW-Answer) · [Webia PR](https://github.com/Gitguy268/webia/pull/8) · [Retrofind PR](https://github.com/Gitguy268/retrofind/pull/1)
+The M4 ran Webia in Chromium with wllama and WebGPU. The benchmark excludes prefill and the first streamed chunk. The 0.8B model slowed to 13.46 tokens/s when sharing the GPU with the 2B baseline.
+
+| Model | Q4_K_M bytes | Q8_0 bytes | Q4_K_M tokens/s | Browser answers matching MLX |
+|---|---:|---:|---:|---:|
+| 0.8B | 529,296,992 | 811,843,168 | 37.05 | 10/10 |
+| 2B | 1,274,396,256 | 2,012,012,128 | 27.93 | 8/10 |
+
+Both Q4_K_M files fit the size and speed limits. The 2B Q8_0 exceeds the size limit. On the ten warm browser prompts, the 2B GGUF gave one additional refusal and reworded one answer. The quality scores above use the MLX adapters.
+
+[0.8B files](https://huggingface.co/Lucasgitguy-co/LvW-Answer-0.8B) · [2B files](https://huggingface.co/Lucasgitguy-co/LvW-Answer-2B) · [Training data](https://huggingface.co/datasets/Lucasgitguy-co/LvW-Answer) · [Webia PR](https://github.com/Gitguy268/webia/pull/8) · [Retrofind PR](https://github.com/Gitguy268/retrofind/pull/1)
 
 ## Install
 
-Use Apple Silicon, Python 3.12, uv, Node, Go and llama.cpp. Point `LLAMA_CPP` at a llama.cpp source checkout with its Python converter. The tested converter revision is `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`. Set `WEBIA` to the Webia checkout with the answer tool. Run the scripts with Bash.
+Use Apple Silicon, Python 3.12, uv, Node, Go and llama.cpp. Point `LLAMA_CPP` at a llama.cpp source checkout with its Python converter. The tested converter revision is `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`. Set `WEBIA` to the Webia checkout with the answer tool. Run the scripts with Bash. The browser benchmark also needs Playwright Chromium installed for Webia’s tests/e2e package.
 
 ```sh
 git clone https://github.com/Gitguy268/lvw-answer
@@ -27,7 +38,7 @@ Setup downloads the base, local teacher and question sources. MS MARCO is for no
 
 ## Use
 
-Put the Q4_K_M file in Webia’s models folder and keep the LvW-Answer filename prefix. Start Retrofind and Webia locally. Choose Web search via Retrofind for the next question. The question goes to Retrofind and its search engines. The snippets and the answer stay on the device.
+Put the Q4_K_M file in Webia’s models folder and keep the LvW-Answer filename prefix. Start Retrofind and Webia locally. Choose Web search via Retrofind for the next question. The question goes to Retrofind and its search engines. The model reads the snippets locally. If default engines return no results, check the selected providers in SearXNG. During testing, the explicit query `!yandex capital of Italy` returned results in both apps. This sends the query to Yandex through SearXNG.
 
 For Retrofind alone, start `llama-server -m path/to/model.gguf --host 127.0.0.1 --port 8899 -c 2048` and add `--answer-port 8899` to the server.py command. The first five nonempty results keep their order. Both apps treat malformed citations as an abstention.
 
@@ -53,7 +64,7 @@ Live searches change with time and provider availability. A fresh collection cre
 
 Use 300 distinct real search result sets. Judge each cited snippet independently. A malformed non-refusal incurs at least one unsupported citation. Score accuracy on answerable questions against reference answers. Only the exact refusal string counts as an abstention. Qwen3.5-9B provides automatic judgments, which can miss aliases, multi-hop support or changes since the reference date. Training validation is separate from the gate.
 
-For the larger candidate, use `baseline-2B`, `train-2B` and `eval-2B` in order after the data stage. Both variants use the same frozen inputs and labels. Keep each run's artifacts separate. Archive the adapter and corresponding cached outputs, judgments and report before retraining.
+For the larger candidate, run `baseline-2B` before training. Use the same data and run `train-2B`, `eval-2B`, `export-2B`, `browser-2B` and `publish-2B` in order. Both variants use the same frozen inputs and labels. The 0.8B run used rank 8 on 12 layers for 1,296 iterations. The 2B run used rank 8 on 4 layers for 648 iterations. Keep each run’s artifacts separate. Archive the adapter and corresponding cached outputs, judgments and report before retraining.
 
 The targets are citation precision of at least 90%, correct refusal of at least 80%, false refusal of at most 10% and an accuracy gain of at least 15 percentage points over the same base. The deployment GGUF must fit 1.5 GB and reach 15 decoded tokens/s in Webia on the M4.
 

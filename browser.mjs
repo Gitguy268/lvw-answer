@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 const webia = resolve(process.env.WEBIA ?? '/Volumes/SDrive/pro/webia-answer')
 const {chromium} = await import(webia + '/tests/e2e/node_modules/playwright/index.mjs')
 const gate = readFileSync('private/gate.jsonl', 'utf8').trim().split('\n').map(s=>JSON.parse(s))
-const file = resolve('private/release/gguf/LvW-Answer-0.8B-Q4_K_M.gguf')
+const suffix=process.env.LVW_SUFFIX ?? ''
+const file = resolve(`private/release${suffix}/gguf/LvW-Answer-${suffix.slice(1)||'0.8B'}-Q4_K_M.gguf`)
 const server = spawn('private/webia-serve', ['-root', webia, '-no-open', '-port', '17377'], {stdio:'inherit'})
 let browser
 try {
@@ -46,7 +47,7 @@ try {
     return {backend:llm.loaded().backend,timings}
   },gate.slice(1,11))
   console.log(data)
-  writeFileSync('private/browser.json',JSON.stringify(data,null,2))
+  writeFileSync(`private/browser${suffix}.json`,JSON.stringify(data,null,2))
 } finally {
   await browser?.close()
   server.kill()

@@ -1,4 +1,5 @@
 """Single-token Qwen3.5 text decoder. Stream weights externally to stay under the protobuf limit."""
+import os
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ import torch
 from torch.nn import functional as F
 from safetensors.torch import load_file
 
-OUT = Path("private/release/onnx")
+OUT = Path("private/release" + os.getenv("LVW_SUFFIX", "")) / "onnx"
 
 
 def norm(x, weight):
@@ -113,8 +114,8 @@ def write_graph(weights, fmt):
 if __name__ == "__main__":
     torch.set_num_threads(3)
     weights = {k.removeprefix("language_model.model."): v.half() if v.ndim == 2 else v.float()
-               for k, v in load_file("private/release/mlx/model.safetensors").items()}
-    assert weights["embed_tokens.weight"].shape == (248320, 1024)
+               for k, v in load_file(OUT.parent / "mlx/model.safetensors").items()}
+    assert weights["embed_tokens.weight"].shape in ((248320, 1024), (248320, 2048))
     args = (torch.tensor([1]), torch.tensor([1.]), torch.zeros(6, 2, 2, 1, 256),
             torch.zeros(18, 3, 6144), torch.zeros(18, 16, 128, 128), weights, {})
     torch.onnx.export(Decoder(), args, "private/decoder.onnx", dynamo=False, export_params=False,

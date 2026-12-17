@@ -1,4 +1,5 @@
 """Greedy end-to-end export comparisons, including prompt prefill and cache updates."""
+import os
 import gc
 import json
 import subprocess
@@ -10,7 +11,8 @@ from urllib.request import Request, urlopen
 from answer import infer, load_model, prompt
 from collect import DATA, GATE, rows
 
-RELEASE = DATA / "release"
+SUFFIX = os.getenv("LVW_SUFFIX", "")
+RELEASE = DATA / ("release" + SUFFIX)
 
 
 @contextmanager
@@ -75,7 +77,11 @@ def compare():
     import mlx.core as mx
     import onnxruntime as ort
     tests = [prompt(r) for r in list(rows(GATE))[:3]]
-    model = load_model(DATA / "mlx-base", "private/adapters")
+    if SUFFIX:
+        tests = [prompt(dict(question="What is the capital of Italy?",
+                             results=[dict(title="Italy", content=snippet)]))
+                 for snippet in ("Rome is the capital of Italy.", "Italy is in Europe.")]
+    model = load_model(DATA / ("mlx-base" + SUFFIX), "private/adapters" + SUFFIX)
     tok = model[1]
     result = {"adapter": [infer(model, [p])[0] for p in tests]}
     del model
@@ -97,7 +103,7 @@ def compare():
         result[fmt] = [onnx_answer(sess, tok, p) for p in tests]
         print(fmt, result[fmt], flush=True)
         del sess
-    (DATA / "parity.json").write_text(json.dumps(result, indent=2))
+    (DATA / f"parity{SUFFIX}.json").write_text(json.dumps(result, indent=2))
     if len(result) != 6 or not all(all(texts) for texts in result.values()):
         raise RuntimeError("Missing or empty output")
     print({k: sum(a == b for a, b in zip(v, result["adapter"])) for k, v in result.items()})

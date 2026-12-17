@@ -14,14 +14,16 @@ from collect import DATA, GATE, key, rows
 from eval import seal
 from prepare import public_text
 
-MODEL = "Lucasgitguy-co/LvW-Answer-0.8B"
+SUFFIX = os.getenv("LVW_SUFFIX", "")
+SIZE = SUFFIX.lstrip("-") or "0.8B"
+MODEL = f"Lucasgitguy-co/LvW-Answer-{SIZE}"
 DATASET = "Lucasgitguy-co/LvW-Answer"
-OUT = DATA / "release"
+OUT = DATA / ("release" + SUFFIX)
 HFDATA = DATA / "dataset"
 
 
 def read(name):
-    return json.loads((DATA / (name + ".json")).read_text())
+    return json.loads((DATA / (name + SUFFIX + ".json")).read_text())
 
 
 def throughput(name="browser"):
@@ -41,6 +43,9 @@ def throughput(name="browser"):
 def stage():
     base, student, parity = read("base"), read("student"), read("parity")
     speed, backend = throughput()
+    warm = read("browser")["timings"]
+    answers = list(rows(DATA / f"student{SUFFIX}-outputs.jsonl"))[1:1+len(warm)]
+    exact = sum(a["text"] == b["text"] for a, b in zip(answers, warm, strict=True))
     for report in (base, student):
         if report["gate_sha256"] != seal(GATE) or report["labels_sha256"] != seal(DATA / "answerability.jsonl"):
             raise ValueError("Evaluation changed")
@@ -110,18 +115,20 @@ The ID identifies a HotpotQA item or a zero-based line in NQ-open train. Validat
         matches = sum(a == b for a, b in zip(parity["adapter"], parity[fmt], strict=True))
         lines.append(f"| {fmt} | {sum(p.stat().st_size for p in paths):,} | {matches}/{len(parity['adapter'])} |")
     concurrent = ""
-    if (DATA / "concurrent-browser.json").exists():
+    if not SUFFIX and (DATA / "concurrent-browser.json").exists():
         shared, _ = throughput("concurrent-browser")
         concurrent = f"A second run sharing the GPU with the 2B baseline measured {shared:.2f} tokens/s."
     passed = student["quality_pass"] and speed >= 15 and q4.stat().st_size <= 1500000000
+    config = json.loads((DATA / ("adapters" + SUFFIX) / "adapter_config.json").read_text())
+    size_note = "Q8_0 exceeds the deployment size limit. Use Q4_K_M for Webia." if q8.stat().st_size > 1500000000 else ""
     card = f"""---
 license: apache-2.0
 language: [en]
-base_model: Qwen/Qwen3.5-0.8B
+base_model: Qwen/Qwen3.5-{SIZE}
 datasets: [{DATASET}]
 tags: [mlx, gguf, onnx, lora]
 ---
-# LvW-Answer 0.8B
+# LvW-Answer {SIZE}
 
 The release {'passed' if passed else 'failed'} the gate. This experimental model answers questions from up to five search snippets.
 An answer ends in numbered citations or the model should return `Not in these results`. Verify every source.
@@ -141,7 +148,7 @@ The judge marked {student['answerable']} answerable. Accuracy measures agreement
 Both columns use MLX with the same prompt. Invalid non-refusals incur at least one unsupported citation.
 The release GGUF may produce different text.
 
-| Metric | Qwen3.5-0.8B | LoRA | Target |
+| Metric | Qwen3.5-{SIZE} | LoRA | Target |
 |---|---:|---:|---:|
 | Citation precision | {base['precision']:.2%} | {student['precision']:.2%} | ≥90% |
 | Correct refusal | {base['correct_refusal']:.2%} | {student['correct_refusal']:.2%} | ≥80% |
@@ -149,20 +156,23 @@ The release GGUF may produce different text.
 | Accuracy | {base['accuracy']:.2%} | {student['accuracy']:.2%} | +15 percentage points |
 
 Accuracy changed by {student['gain']*100:+.2f} percentage points. Q4_K_M generated {speed:.2f} tokens/s on
-the M4 in Chromium using Webia wllama ({backend}), excluding prefill and the first chunk. {concurrent} Target ≥15 tokens/s
+the M4 in Chromium using Webia wllama ({backend}), excluding prefill and the first chunk. {concurrent}
+Webia matched the MLX adapter text on {exact}/{len(warm)} warm benchmark prompts. Target ≥15 tokens/s
 and ≤1.5 GB for the deployment GGUF. The gate SHA-256 is `{student['gate_sha256']}`.
 
 | Format | Weight or graph bytes | Exact text matches against adapter |
 |---|---:|---:|
-""" + "\n".join(lines) + """
+""" + "\n".join(lines) + f"""
 
+{size_note}
 Parity is a small greedy smoke test. Quantization, floating-point differences and runtime templates can change the answer.
 The ONNX tests use ONNX Runtime CPU. Webia uses GGUF.
 
 ## Training
 
-Qwen3.5-0.8B by the Qwen Team (Apache-2.0), adapted with MLX LoRA over a 4-bit base.
-The model is licensed under Apache-2.0. Training data has separate terms.
+Qwen3.5-{SIZE} by the Qwen Team (Apache-2.0), adapted with MLX LoRA over a 4-bit base.
+Training used rank {config['lora_parameters']['rank']} on the last {config['num_layers']} layers for {config['iters']:,} iterations
+with a learning rate of {config['learning_rate']:g}. The model is licensed under Apache-2.0. Training data has separate terms.
 """ + notes
     (OUT / "README.md").write_text(card)
     for name in ("NOTICE", "LICENSE"):
@@ -188,7 +198,12 @@ if __name__ == "__main__":
                                               (MODEL, "model", OUT, allow)]:
             api.create_repo(repo, repo_type=kind, exist_ok=True)
             print(api.upload_folder(repo_id=repo, repo_type=kind, folder_path=folder, allow_patterns=patterns))
-            remote = {s.rfilename: s.size for s in api.repo_info(repo, repo_type=kind, files_metadata=True).siblings}
+            info = api.repo_info(repo, repo_type=kind, files_metadata=True)
+            remote = {s.rfilename: s for s in info.siblings}
+            digests = {name: sha for sha, name in (line.split() for line in (OUT / "SHA256SUMS").read_text().splitlines())}
             for p in patterns:
-                if remote.get(p) != (folder / p).stat().st_size:
+                if p not in remote or remote[p].size != (folder / p).stat().st_size:
                     raise RuntimeError(f"Upload mismatch for {p}")
+                if kind == "model" and remote[p].lfs and remote[p].lfs.sha256 != digests[p]:
+                    raise RuntimeError(f"Digest mismatch for {p}")
+            print(f"Verified {repo} at {info.sha}")

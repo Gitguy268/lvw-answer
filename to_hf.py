@@ -1,4 +1,5 @@
 """Write the dequantized MLX language weights in Hugging Face layout for llama.cpp."""
+import os
 import json
 import shutil
 from pathlib import Path
@@ -6,9 +7,10 @@ import mlx.core as mx
 
 out = Path("private/hf")
 out.mkdir(exist_ok=True)
-original = Path("private/base")
+suffix = os.getenv("LVW_SUFFIX", "")
+original = Path("private/base" + suffix)
 weights = mx.load(str(next(original.glob("model*.safetensors"))))
-fused = mx.load("private/release/mlx/model.safetensors")
+fused = mx.load(f"private/release{suffix}/mlx/model.safetensors")
 count = 0
 for name, tensor in fused.items():
     key = name.replace("language_model.model.", "model.language_model.")

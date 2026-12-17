@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export HF_HOME="$PWD/private/cache" PATH="$PWD/.venv/bin:$PATH"
 mkdir -p private logs
+export LVW_SUFFIX=""
+if [[ ${1:-} == *-2B ]]; then export LVW_SUFFIX="-2B"; fi
 case "${1:-}" in
   setup)
     uv venv --allow-existing --python 3.12 .venv
@@ -34,11 +36,11 @@ case "${1:-}" in
       --iters "$((n * epochs))" --steps-per-report 20 --steps-per-eval 200 --val-batches 16 --save-every 100 --seed 268
     ;;
   eval|eval-2B) /usr/bin/time -l python -u eval.py "student${1#eval}" ;;
-  export) bash export.sh ;;
-  browser)
+  export|export-2B) bash export.sh ;;
+  browser|browser-2B)
     (cd "${WEBIA:-/Volumes/SDrive/pro/webia-answer}" && npm ci --prefix tests/e2e --ignore-scripts --no-audit --no-fund && go build -o "$HF_HOME/../webia-serve" ./serve)
     node browser.mjs ;;
   research) python research_eval.py ;;
-  publish) python publish.py --upload ;;
-  *) echo 'usage: ./run.sh setup|collect|baseline|baseline-2B|data|train|train-2B|eval|eval-2B|export|browser|research|publish'; exit 2 ;;
+  publish|publish-2B) python publish.py --upload ;;
+  *) echo 'usage: ./run.sh setup|collect|baseline|baseline-2B|data|train|train-2B|eval|eval-2B|export|export-2B|browser|browser-2B|research|publish|publish-2B'; exit 2 ;;
 esac
