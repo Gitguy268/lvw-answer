@@ -13,21 +13,32 @@ case "${1:-}" in
     ;;
   collect) python prepare.py; python collect.py; python eval.py freeze ;;
   baseline) /usr/bin/time -l python -u eval.py base ;;
+  baseline-2B)
+    if ! test -s private/mlx-base-2B/config.json; then
+      hf download Qwen/Qwen3.5-2B --revision 15852e8c16360a2fea060d615a32b45270f8a8fc --local-dir private/base-2B
+      python -m mlx_lm convert --hf-path private/base-2B --mlx-path private/mlx-base-2B -q --q-bits 4
+    fi
+    /usr/bin/time -l python -u eval.py base-2B ;;
   data) /usr/bin/time -l python -u distill.py ;;
-  train)
-    test -s private/base.json && test -s private/data/train.jsonl || exit 1
+  train|train-2B)
+    suffix=${1#train}
+    layers=12 epochs=2 lr=1e-4
+    if [ "$suffix" = -2B ]; then
+      layers=4 epochs=1 lr=5e-5
+    fi
+    test -s "private/base$suffix.json" && test -s private/data/train.jsonl || exit 1
     n=$(wc -l < private/data/train.jsonl)
-    /usr/bin/time -l python -u -m mlx_lm lora --model private/mlx-base --train --data private/data --adapter-path private/adapters \
-      --fine-tune-type lora --num-layers 12 --batch-size 1 --grad-accumulation-steps 4 \
-      --max-seq-length 1024 --grad-checkpoint --mask-prompt --learning-rate 1e-4 \
-      --iters "$((n * 2))" --steps-per-report 20 --steps-per-eval 200 --val-batches 16 --save-every 100 --seed 268
+    /usr/bin/time -l python -u -m mlx_lm lora --model "private/mlx-base$suffix" --train --data private/data --adapter-path "private/adapters$suffix" \
+      --fine-tune-type lora --num-layers "$layers" --batch-size 1 --grad-accumulation-steps 4 \
+      --max-seq-length 1024 --grad-checkpoint --mask-prompt --learning-rate "$lr" \
+      --iters "$((n * epochs))" --steps-per-report 20 --steps-per-eval 200 --val-batches 16 --save-every 100 --seed 268
     ;;
-  eval) /usr/bin/time -l python -u eval.py student ;;
+  eval|eval-2B) /usr/bin/time -l python -u eval.py "student${1#eval}" ;;
   export) bash export.sh ;;
   browser)
     (cd "${WEBIA:-/Volumes/SDrive/pro/webia-answer}" && npm ci --prefix tests/e2e --ignore-scripts --no-audit --no-fund && go build -o "$HF_HOME/../webia-serve" ./serve)
     node browser.mjs ;;
   research) python research_eval.py ;;
   publish) python publish.py --upload ;;
-  *) echo 'usage: ./run.sh setup|collect|baseline|data|train|eval|export|browser|research|publish'; exit 2 ;;
+  *) echo 'usage: ./run.sh setup|collect|baseline|baseline-2B|data|train|train-2B|eval|eval-2B|export|browser|research|publish'; exit 2 ;;
 esac

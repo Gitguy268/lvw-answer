@@ -24,8 +24,8 @@ def read(name):
     return json.loads((DATA / (name + ".json")).read_text())
 
 
-def throughput():
-    report = read("browser")
+def throughput(name="browser"):
+    report = read(name)
     tok = Tokenizer.from_file(str(OUT / "mlx/tokenizer.json"))
     total, seconds = 0, 0
     for sample in report["timings"]:
@@ -109,6 +109,10 @@ The ID identifies a HotpotQA item or a zero-based line in NQ-open train. Validat
     for fmt, paths in formats.items():
         matches = sum(a == b for a, b in zip(parity["adapter"], parity[fmt], strict=True))
         lines.append(f"| {fmt} | {sum(p.stat().st_size for p in paths):,} | {matches}/{len(parity['adapter'])} |")
+    concurrent = ""
+    if (DATA / "concurrent-browser.json").exists():
+        shared, _ = throughput("concurrent-browser")
+        concurrent = f"A second run sharing the GPU with the 2B baseline measured {shared:.2f} tokens/s."
     passed = student["quality_pass"] and speed >= 15 and q4.stat().st_size <= 1500000000
     card = f"""---
 license: apache-2.0
@@ -145,7 +149,7 @@ The release GGUF may produce different text.
 | Accuracy | {base['accuracy']:.2%} | {student['accuracy']:.2%} | +15 percentage points |
 
 Accuracy changed by {student['gain']*100:+.2f} percentage points. Q4_K_M generated {speed:.2f} tokens/s on
-the M4 in Chromium using Webia wllama ({backend}), excluding prefill and the first chunk. Target ≥15 tokens/s
+the M4 in Chromium using Webia wllama ({backend}), excluding prefill and the first chunk. {concurrent} Target ≥15 tokens/s
 and ≤1.5 GB for the deployment GGUF. The gate SHA-256 is `{student['gate_sha256']}`.
 
 | Format | Weight or graph bytes | Exact text matches against adapter |

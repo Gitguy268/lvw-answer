@@ -44,6 +44,8 @@ def cached(path, engine, prompts, limit):
             raise ValueError(f"Input mismatch in {path}")
         outputs.extend(r["text"] for r in done)
         if len(done) < len(batch):
+            if engine is None:
+                raise ValueError(f"Incomplete cache in {path}, archive the old report before regenerating")
             values = infer(engine, batch[len(done):], limit)
             with path.open("a") as out:
                 for h, v in zip(hashes[len(done):], values, strict=True):
@@ -111,7 +113,7 @@ def review(items, records, name):
 
 
 def judge(items, answers, name):
-    engine = load_model(DATA / "teacher")
+    engine = None if (DATA / f"{name}.json").exists() else load_model(DATA / "teacher")
     labels = DATA / "answerability.jsonl"
     flags = [yes(v) for v in cached(labels, engine, [possible(r) for r in items], 3)]
     seal(labels)
@@ -144,8 +146,8 @@ def judge(items, answers, name):
     report = metrics(records)
     report["gate_sha256"] = seal(GATE)
     report["labels_sha256"] = seal(labels)
-    if name != "base":
-        base = json.loads((DATA / "base.json").read_text())
+    if name.startswith("student"):
+        base = json.loads((DATA / (name.replace("student", "base") + ".json")).read_text())
         if any(report[k] != base[k] for k in ("gate_sha256", "labels_sha256")):
             raise ValueError("Different evaluation sets")
         report["gain"] = report["accuracy"] - base["accuracy"]
@@ -160,12 +162,16 @@ if __name__ == "__main__":
     items = freeze()
     if name == "freeze":
         review(items, [{} for _ in items], "gate")
-    elif name in ("base", "student"):
-        model = load_model(DATA / "mlx-base", None if name == "base" else "private/adapters")
+    elif name in ("base", "student", "base-2B", "student-2B"):
+        suffix = "-2B" if name.endswith("-2B") else ""
+        adapter = None if name.startswith("base") else "private/adapters" + suffix
+        if adapter:
+            seal(Path(adapter) / "adapters.safetensors")
+        model = None if (DATA / f"{name}.json").exists() else load_model(DATA / ("mlx-base" + suffix), adapter)
         answers = cached(DATA / f"{name}-outputs.jsonl", model, [prompt(r) for r in items], 64)
         del model
         import mlx.core as mx
         mx.clear_cache()
         judge(items, answers, name)
     else:
-        raise SystemExit("use freeze, base or student")
+        raise SystemExit("use freeze, base, student, base-2B or student-2B")

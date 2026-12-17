@@ -2,6 +2,17 @@
 
 LvW-Answer turns numbered search snippets into one short answer with links such as [1][2], or returns exactly `Not in these results`. It runs locally. Check the cited text before using an answer.
 
+## Results
+
+The 0.8B model failed the quality gate. It often abstains even with sufficient evidence. Both integrations remain in draft for review. The M4 Webia benchmark measured 37.05 tokens/s with the 529,296,992-byte Q4_K_M model, excluding prefill and the first streamed chunk. Throughput fell to 13.46 tokens/s when sharing the GPU with the 2B baseline.
+
+| Model | Citation precision | Correct refusal | False refusal | Accuracy |
+|---|---:|---:|---:|---:|
+| Qwen3.5-0.8B | 38.14% | 0% | 0% | 59.23% |
+| LvW-Answer 0.8B | 62.20% | 80% | 63.08% | 22.31% |
+
+[Model files](https://huggingface.co/Lucasgitguy-co/LvW-Answer-0.8B) · [Training data](https://huggingface.co/datasets/Lucasgitguy-co/LvW-Answer) · [Webia PR](https://github.com/Gitguy268/webia/pull/8) · [Retrofind PR](https://github.com/Gitguy268/retrofind/pull/1)
+
 ## Install
 
 Use Apple Silicon, Python 3.12, uv, Node, Go and llama.cpp. Point `LLAMA_CPP` at a llama.cpp source checkout with its Python converter. The tested converter revision is `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`. Set `WEBIA` to the Webia checkout with the answer tool. Run the scripts with Bash.
@@ -41,6 +52,8 @@ Live searches change with time and provider availability. A fresh collection cre
 ## Evaluation
 
 Use 300 distinct real search result sets. Judge each cited snippet independently. A malformed non-refusal incurs at least one unsupported citation. Score accuracy on answerable questions against reference answers. Only the exact refusal string counts as an abstention. Qwen3.5-9B provides automatic judgments, which can miss aliases, multi-hop support or changes since the reference date. Training validation is separate from the gate.
+
+For the larger candidate, use `baseline-2B`, `train-2B` and `eval-2B` in order after the data stage. Both variants use the same frozen inputs and labels. Keep each run's artifacts separate. Archive the adapter and corresponding cached outputs, judgments and report before retraining.
 
 The targets are citation precision of at least 90%, correct refusal of at least 80%, false refusal of at most 10% and an accuracy gain of at least 15 percentage points over the same base. The deployment GGUF must fit 1.5 GB and reach 15 decoded tokens/s in Webia on the M4.
 
